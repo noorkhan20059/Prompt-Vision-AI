@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PromptVision AI — Settings &amp; API</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="3e2159160d39be01===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C6C0FF',
+        'on-primary': '#2700A1',
+        'primary-container': '#5B4CE8',
+        'on-primary-container': '#FFFCFF',
+        'secondary': '#A9A3EB',
+        'on-secondary': '#2D2766',
+        'secondary-container': '#464181',
+        'on-secondary-container': '#E4DFFF',
+        'tertiary': '#60A5FA',
+        'on-tertiary': '#0A2540',
+        'tertiary-container': '#1D4ED8',
+        'on-tertiary-container': '#EFF6FF',
+        'accent-blue': '#2563EB',
+        'success': '#34D399',
+        'on-success': '#022C22',
+        'warning': '#FBBF24',
+        'on-warning': '#451A03',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#13121B',
+        'on-background': '#E5E0ED',
+        'surface': '#13121B',
+        'surface-dim': '#0E0D16',
+        'surface-bright': '#35343D',
+        'surface-container-lowest': '#0E0D16',
+        'surface-container-low': '#1C1B24',
+        'surface-container': '#201F28',
+        'surface-container-high': '#2A2932',
+        'surface-container-highest': '#35343D',
+        'on-surface': '#E5E0ED',
+        'surface-variant': '#474555',
+        'on-surface-variant': '#C8C4D7',
+        'outline': '#928EA1',
+        'outline-variant': '#302F3E',
+        'inverse-surface': '#E5E0ED',
+        'inverse-on-surface': '#1C1B24',
+        'inverse-primary': '#5441DC',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'gutter-2xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Radio Canada Big"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Radio Canada Big"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-screen flex flex-col bg-surface">
+
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 border-b border-outline-variant bg-surface-container-lowest/85 backdrop-blur-md">
+      <div class="max-w-[1360px] mx-auto px-page-margin h-16 flex items-center justify-between gap-gutter-xl">
+        <a href="#home" class="flex items-center gap-gutter-md shrink-0">
+          <div class="w-9 h-9 rounded-md bg-gradient-to-br from-primary-container to-accent-blue flex items-center justify-center text-on-primary-container">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">flare</span>
+          </div>
+          <span class="font-headline text-headline-md text-on-surface tracking-tight" data-design-text-token="headline-md">PromptVision AI</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-xs">
+          <a href="#home" class="px-gutter-lg py-gutter-sm rounded font-label text-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Home</span>
+          </a>
+          <a href="#generate" class="px-gutter-lg py-gutter-sm rounded font-label text-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Generate Prompt</span>
+          </a>
+          <a href="#history" class="px-gutter-lg py-gutter-sm rounded font-label text-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">History</span>
+          </a>
+          <a href="#about" class="px-gutter-lg py-gutter-sm rounded font-label text-label-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">About</span>
+          </a>
+          <a href="#settings" aria-current="page" class="px-gutter-lg py-gutter-sm rounded bg-surface-container-high text-primary font-label text-label-lg border border-outline-variant">
+            <span data-design-text-token="label-lg">Settings</span>
+          </a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-md shrink-0">
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high border border-success/40 text-success font-mono text-label-sm">
+            <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+            <span data-design-text-token="label-sm">Gemini Vision Ready</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[960px] w-full mx-auto px-page-margin py-gutter-2xl flex flex-col gap-gutter-2xl">
+
+      <section class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Workspace &amp; API Settings</h1>
+        <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">
+          Configure default prompt formatting, vision model behavior, and local browser storage.
+        </p>
+      </section>
+
+      <!-- Prompt Generation Defaults -->
+      <section class="rounded-lg bg-surface-container/80 backdrop-blur-md border border-outline-variant p-gutter-xl flex flex-col gap-gutter-xl">
+        <header class="flex flex-col gap-gutter-xs">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Prompt Generation Defaults</h2>
+          <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Applied automatically to every new image analysis.</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Default Target Model</span>
+            <select class="rounded bg-surface-container-lowest border border-outline-variant px-gutter-lg py-gutter-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+              <option>General AI Image Generators</option>
+              <option>Midjourney v6.1</option>
+              <option>Flux.1 Pro</option>
+              <option>Stable Diffusion XL</option>
+              <option>DALL-E 3</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Analysis Granularity</span>
+            <select class="rounded bg-surface-container-lowest border border-outline-variant px-gutter-lg py-gutter-md font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary">
+              <option>Maximum Micro-Detail (7-Layer)</option>
+              <option>Balanced Detail</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between gap-gutter-lg pt-gutter-md border-t border-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Auto-resize high-resolution uploads</span>
+            <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Downscale images above 4096 px before sending to Gemini Vision to prevent API timeouts.</span>
+          </div>
+          <input type="checkbox" checked class="w-5 h-5 rounded bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-primary">
+        </div>
+      </section>
+
+      <!-- Server-Side Gemini Vision API Status -->
+      <section class="rounded-lg bg-surface-container/80 backdrop-blur-md border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
+        <header class="flex items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Gemini Vision API Security</h2>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Keys are stored exclusively in server-side environment variables and never exposed to the browser.</p>
+          </div>
+          <span class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-surface-container-high border border-success/40 text-success font-mono text-label-sm" data-design-text-token="label-sm">Server Route Active</span>
+        </header>
+
+        <div class="rounded bg-surface-container-lowest border border-outline-variant p-gutter-lg grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-mono text-label-sm text-outline" data-design-text-token="label-sm">Endpoint</span>
+            <span class="font-mono text-mono-md text-on-surface" data-design-text-token="mono-md">/api/analyze</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-mono text-label-sm text-outline" data-design-text-token="label-sm">Max Payload</span>
+            <span class="font-mono text-mono-md text-on-surface tabular-nums" data-design-text-token="mono-md">20 MB · 45s timeout</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-mono text-label-sm text-outline" data-design-text-token="label-sm">Retry Policy</span>
+            <span class="font-mono text-mono-md text-on-surface tabular-nums" data-design-text-token="mono-md">2x exponential backoff</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Local Storage & IndexedDB Management -->
+      <section class="rounded-lg bg-surface-container/80 backdrop-blur-md border border-outline-variant p-gutter-xl flex flex-col gap-gutter-lg">
+        <header class="flex flex-col gap-gutter-xs">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Browser Storage (Local Storage &amp; IndexedDB)</h2>
+          <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Manage cached image previews and saved prompt metadata.</p>
+        </header>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between font-mono text-label-sm">
+            <span class="text-on-surface-variant" data-design-text-token="label-sm">IndexedDB Image Cache</span>
+            <span class="text-on-surface tabular-nums" data-design-text-token="label-sm">14.2 MB / 250 MB</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+            <div class="h-full w-1/12 rounded-full bg-gradient-to-r from-primary-container to-accent-blue"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-gutter-md pt-gutter-md border-t border-outline-variant">
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-lg hover:border-primary transition-colors duration-state-change">
+            <span data-design-text-token="label-lg">Export Settings</span>
+          </button>
+          <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded bg-error-container text-on-error-container font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg">Clear Image Cache</span>
+          </button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>

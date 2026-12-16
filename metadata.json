@@ -1,0 +1,6 @@
+{
+  "name": "PromptVision AI",
+  "description": "Reverse-engineer any image into structured 7-layer AI image generation prompts powered by Gemini Vision.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
