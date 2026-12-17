@@ -1,8 +1,15 @@
-import 'dotenv/config';
-import { createHash } from 'crypto';
-import express from 'express';
+import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.join(__dirname, '.env.local') });
+dotenv.config({ path: path.join(__dirname, '.env') });
+
+import { createHash } from 'crypto';
+import express from 'express';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import {
   CharacterIdentitySchema,
@@ -15,9 +22,6 @@ import {
   StructuredObjectSchema,
   TextElementSchema,
 } from './src/lib/specSchema.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const MODEL_NAME = process.env.GEMINI_VISION_MODEL?.trim() || 'gemini-3.5-flash-lite';
@@ -167,7 +171,7 @@ function setCachedAnalysis(cacheKey: string, data: ReturnType<typeof normalizeVa
 }
 
 function createAiClient() {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.GOOGLE_API_KEY)?.trim();
   if (!apiKey) {
     return null;
   }
@@ -182,7 +186,7 @@ function createAiClient() {
 }
 
 function createImageBetaClient() {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.GOOGLE_API_KEY)?.trim();
   if (!apiKey) {
     return null;
   }
@@ -1590,7 +1594,9 @@ async function startServer() {
   app.use(express.json({ limit: '40mb' }));
 
   app.get('/api/health', (req, res) => {
-    const geminiConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
+    const geminiConfigured = Boolean(
+      (process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.GOOGLE_API_KEY)?.trim()
+    );
     const requestedVision =
       typeof req.query.visionModel === 'string' && SUPPORTED_VISION_MODELS.has(req.query.visionModel)
         ? req.query.visionModel
@@ -3218,25 +3224,35 @@ Return ONLY valid JSON:
   if (process.env.NODE_ENV !== 'production') {
     let viteMiddleware: express.RequestHandler | null = null;
     const viteReadyPromise = (async () => {
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: { middlewareMode: true },
-        appType: 'spa',
-      });
-      viteMiddleware = vite.middlewares;
-      return vite.middlewares;
+      try {
+        const { createServer: createViteServer } = await import('vite');
+        const vite = await createViteServer({
+          server: { middlewareMode: true },
+          appType: 'spa',
+        });
+        viteMiddleware = vite.middlewares;
+        return vite.middlewares;
+      } catch (err) {
+        console.warn('[PromptVision] Vite dev server failed to load native binding, falling back to static dist:', err);
+        const distPath = path.resolve(__dirname, 'dist');
+        app.use(express.static(distPath));
+        app.get('*', (_req, res) => {
+          res.sendFile(path.join(distPath, 'index.html'));
+        });
+        throw err;
+      }
     })();
 
-    viteReadyPromise.catch((err) => {
-      console.error('[PromptVision] Vite middleware initialization failed:', err);
-    });
+    viteReadyPromise.catch(() => {});
 
     app.use((req, res, next) => {
       if (viteMiddleware) {
         viteMiddleware(req, res, next);
         return;
       }
-      viteReadyPromise.then((mw) => mw(req, res, next)).catch(next);
+      viteReadyPromise.then((mw) => mw(req, res, next)).catch(() => {
+        // Fallback handled
+      });
     });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
