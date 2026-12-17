@@ -16,6 +16,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Layers,
+  Link2,
   Loader2,
   RefreshCw,
   ScanEye,
@@ -29,11 +30,13 @@ import {
 import {
   analyzeImageRequest,
   ApiClientError,
+  fetchImageFromUrlRequest,
   reconstructReferenceImageRequest,
   reformatPromptRequest,
   verifyVisualDiffRequest,
 } from '../lib/apiClient';
 import {
+  base64ToUint8Array,
   copyImageDataUrlAsPng,
   downloadOriginalReferenceAsset,
   downloadPromptReferencePackageZip,
@@ -203,6 +206,8 @@ export function GeneratePromptPage({
 
   const [isDragging, setIsDragging] = useState(false);
   const [isPreparingImage, setIsPreparingImage] = useState(false);
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [isFetchingUrl, setIsFetchingUrl] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [currentStage, setCurrentStage] = useState<AnalysisStageId>('uploading');
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
@@ -222,6 +227,7 @@ export function GeneratePromptPage({
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [externalPlatform, setExternalPlatform] = useState<ExternalPlatformId>('chatgpt');
   const [packageStatusMsg, setPackageStatusMsg] = useState<string | null>(null);
 
@@ -413,8 +419,40 @@ export function GeneratePromptPage({
     setCurrentStage('uploading');
   };
 
-  const runAnalysis = async (forceRefresh = false) => {
-    if (!loadedImage || isAnalyzing) return;
+  const handleLoadFromUrl = async (autoAnalyze = false) => {
+    const targetUrl = imageUrlInput.trim();
+    if (!targetUrl || isFetchingUrl || isPreparingImage) return;
+    setErrorMsg(null);
+    setErrorCode(null);
+    setIsFetchingUrl(true);
+    setSavedEntryId(null);
+    resetComparisonState();
+    try {
+      const fetched = await fetchImageFromUrlRequest(targetUrl);
+      const bytes = base64ToUint8Array(fetched.base64);
+      const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+        type: fetched.mimeType,
+      });
+      const processed = await processImageBlob(
+        blob,
+        fetched.fileName || 'url-image.jpg',
+        settings.autoResizeUploads
+      );
+      onImageLoaded(processed);
+      onAnalysisComplete(null);
+      if (autoAnalyze) {
+        await runAnalysisWithAsset(processed, false);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load image from URL.');
+      setErrorCode(err instanceof ApiClientError ? err.code || null : null);
+    } finally {
+      setIsFetchingUrl(false);
+    }
+  };
+
+  const runAnalysisWithAsset = async (targetAsset: LoadedImageAsset, forceRefresh = false) => {
+    if (isAnalyzing) return;
     const activeMode: 'reference' | 'precision' =
       reconstructionMode === 'precision' ? 'precision' : 'reference';
 
@@ -423,6 +461,7 @@ export function GeneratePromptPage({
 
     setErrorMsg(null);
     setErrorCode(null);
+    setSuccessMsg(null);
     setIsAnalyzing(true);
     setCurrentStage('uploading');
     setSavedEntryId(null);
@@ -434,16 +473,16 @@ export function GeneratePromptPage({
       setCurrentStage('structure');
       const { result, timings } = await analyzeImageRequest(
         {
-          imageBase64: loadedImage.base64,
-          mimeType: loadedImage.mimeType,
+          imageBase64: targetAsset.base64,
+          mimeType: targetAsset.mimeType,
           targetModel,
           granularity,
           reconstructionMode: activeMode,
           visionModel: settings.visionModel,
-          imageWidth: loadedImage.originalWidth,
-          imageHeight: loadedImage.originalHeight,
-          imageHash: loadedImage.imageHash,
-          spatialColorMap: loadedImage.spatialColorMap,
+          imageWidth: targetAsset.originalWidth,
+          imageHeight: targetAsset.originalHeight,
+          imageHash: targetAsset.imageHash,
+          spatialColorMap: targetAsset.spatialColorMap,
           forceRefresh,
           focusNotes: [
             focusNotes,
@@ -451,7 +490,7 @@ export function GeneratePromptPage({
           ]
             .filter(Boolean)
             .join(' | '),
-          aspectRatio: loadedImage.aspectRatio,
+          aspectRatio: targetAsset.aspectRatio,
         },
         controller.signal,
         (stage) => setCurrentStage(stage)
@@ -461,17 +500,17 @@ export function GeneratePromptPage({
       let nextCroppedRegions = studioSession.croppedRegions || [];
       if (result.structuredSpec) {
         try {
-          const origSrc = loadedImage.originalDataUrl || loadedImage.dataUrl;
+          const origSrc = targetAsset.originalDataUrl || targetAsset.dataUrl;
           const measured = await enrichSpecWithMeasuredPixels(
             origSrc,
             result.structuredSpec.objects,
             result.structuredSpec.textElements,
             result.structuredSpec.characterIdentities || [],
             result.structuredSpec.logicalRegions || [],
-            loadedImage.spatialColorMap
+            targetAsset.spatialColorMap
           );
-          const updatedSpatialMap = loadedImage.spatialColorMap
-            ? { ...loadedImage.spatialColorMap, buckets: measured.colorMapBuckets }
+          const updatedSpatialMap = targetAsset.spatialColorMap
+            ? { ...targetAsset.spatialColorMap, buckets: measured.colorMapBuckets }
             : result.structuredSpec.spatialColorMap;
 
           enrichedResult = {
@@ -510,19 +549,20 @@ export function GeneratePromptPage({
       const historyEntry: PromptHistoryEntry = {
         ...enrichedResult,
         id: newId,
-        imageName: loadedImage.fileName,
-        imageWidth: loadedImage.originalWidth,
-        imageHeight: loadedImage.originalHeight,
-        aspectRatio: loadedImage.aspectRatio,
-        imageBytes: loadedImage.originalSizeBytes,
-        previewDataUrl: loadedImage.previewDataUrl,
-        originalDataUrl: loadedImage.originalDataUrl,
-        originalMimeType: loadedImage.originalMimeType,
+        imageName: targetAsset.fileName,
+        imageWidth: targetAsset.originalWidth,
+        imageHeight: targetAsset.originalHeight,
+        aspectRatio: targetAsset.aspectRatio,
+        imageBytes: targetAsset.originalSizeBytes,
+        previewDataUrl: targetAsset.previewDataUrl,
+        originalDataUrl: targetAsset.originalDataUrl,
+        originalMimeType: targetAsset.originalMimeType,
         reconstructedImageUrl: reconstructedImageUrl || undefined,
         correctedImageUrl: correctedImageUrl || undefined,
       };
       await onSaveToHistory(historyEntry);
       setSavedEntryId(newId);
+      setSuccessMsg('Image analyzed successfully. Prompt generated and ready below.');
       if (onRefreshHealth) void onRefreshHealth();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Image analysis failed.');
@@ -532,6 +572,11 @@ export function GeneratePromptPage({
       analyzeAbortRef.current = null;
       setIsAnalyzing(false);
     }
+  };
+
+  const runAnalysis = async (forceRefresh = false) => {
+    if (!loadedImage || isAnalyzing) return;
+    await runAnalysisWithAsset(loadedImage, forceRefresh);
   };
 
   const executeSingleReconstructPass = async (params: {
@@ -1071,6 +1116,37 @@ export function GeneratePromptPage({
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPromptTxt = () => {
+    const promptBody = stripRedundantIntroFromPrompt(
+      editablePrompt || analysisResult?.masterPrompt || ''
+    );
+    if (!promptBody) return;
+    const negBody = (editableNegative || analysisResult?.negativePrompt || '').trim();
+    const content = negBody
+      ? `${promptBody}\n\nNEGATIVE PROMPT:\n${negBody}\n`
+      : `${promptBody}\n`;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const baseName = loadedImage?.fileName.replace(/\.[^.]+$/, '') || 'promptvision';
+    link.download = `${baseName}-prompt.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClearImage = () => {
+    onImageLoaded(null);
+    onAnalysisComplete(null);
+    setSavedEntryId(null);
+    setErrorMsg(null);
+    setErrorCode(null);
+    setSuccessMsg(null);
+    resetComparisonState();
+  };
+
   const handleDownloadReport = () => {
     if (!analysisResult || !loadedImage) return;
     const report = {
@@ -1349,9 +1425,10 @@ export function GeneratePromptPage({
       >
         <div className="rounded bg-surface-container/90 border border-outline-variant px-3.5 py-2.5 flex flex-col gap-0.5">
           <span className="font-mono text-[10px] text-outline uppercase tracking-wide">
-            1. Gemini Vision Connected
+            1. Gemini Vision Status
           </span>
           <span
+            title={apiHealth?.visionError || apiHealth?.statusMessage || ''}
             className={`font-mono text-[12px] font-semibold inline-flex items-center gap-1.5 ${
               apiHealth?.visionConnected ? 'text-success' : 'text-warning'
             }`}
@@ -1362,25 +1439,29 @@ export function GeneratePromptPage({
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
             <span className="truncate">
-              {apiHealth?.visionConnected
-                ? `Connected (${settings.visionModel})`
-                : apiHealth?.geminiConfigured
-                  ? 'Check Vision Key'
-                  : 'API Key Missing'}
+              {apiHealth === null
+                ? 'Checking Vision...'
+                : apiHealth.visionConnected
+                  ? `Vision Online (${apiHealth.visionModel})`
+                  : !apiHealth.ok
+                    ? 'Vision Offline (API Unreachable)'
+                    : apiHealth.geminiConfigured
+                      ? 'Vision Offline (Check Key/Model)'
+                      : 'Vision Offline (API Key Missing)'}
             </span>
           </span>
         </div>
 
         <div className="rounded bg-surface-container/90 border border-outline-variant px-3.5 py-2.5 flex flex-col gap-0.5">
           <span className="font-mono text-[10px] text-outline uppercase tracking-wide">
-            2. Image Generation Available
+            2. Image Generation Status
           </span>
           <span
             className={`font-mono text-[12px] font-semibold inline-flex items-center gap-1.5 ${
-              !imageGenCap.supportsImageToImage
-                ? 'text-warning'
-                : apiHealth?.imageGenerationAvailable
-                  ? 'text-success'
+              apiHealth?.imageGenerationAvailable && imageGenCap.supportsImageToImage
+                ? 'text-success'
+                : imageGenCap.id === 'none' && !apiHealth?.imageGenerationConfigured
+                  ? 'text-on-surface-variant'
                   : 'text-warning'
             }`}
           >
@@ -1390,41 +1471,49 @@ export function GeneratePromptPage({
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
             <span className="truncate">
-              {!imageGenCap.supportsImageToImage
-                ? `Disabled (${imageGenCap.id})`
-                : apiHealth?.imageGenerationAvailable
-                  ? `Ready (${imageGenCap.id})`
-                  : apiHealth?.quotaStatus === 'exhausted' || apiHealth?.quotaStatus === 'billing_required'
-                    ? `Blocked (${imageGenCap.id})`
-                    : `Paid Key Req (${imageGenCap.id})`}
+              {apiHealth === null
+                ? 'Checking Image Gen...'
+                : !apiHealth.ok || !apiHealth.geminiConfigured
+                  ? 'Image Generation Offline'
+                  : imageGenCap.id === 'none' && !apiHealth.imageGenerationConfigured
+                    ? 'Image Generation Offline'
+                    : !imageGenCap.supportsImageToImage
+                      ? `Disabled (${imageGenCap.id})`
+                      : apiHealth.imageGenerationAvailable
+                        ? `Available (${apiHealth.imageModel})`
+                        : apiHealth.quotaStatus === 'exhausted' || apiHealth.quotaStatus === 'billing_required'
+                          ? `Blocked (${imageGenCap.id})`
+                          : `Offline · Unverified (${imageGenCap.id})`}
             </span>
           </span>
         </div>
 
         <div className="rounded bg-surface-container/90 border border-outline-variant px-3.5 py-2.5 flex flex-col gap-0.5">
           <span className="font-mono text-[10px] text-outline uppercase tracking-wide">
-            3. API Quota Status
+            3. API Quota &amp; Config
           </span>
           <span
             className={`font-mono text-[12px] font-semibold truncate ${
               apiHealth?.quotaStatus === 'available'
                 ? 'text-success'
-                : apiHealth?.quotaStatus === 'unknown'
+                : apiHealth?.quotaStatus === 'unknown' || apiHealth?.quotaStatus === 'unconfigured'
                   ? 'text-on-surface-variant'
                   : 'text-warning'
             }`}
           >
             {apiHealth?.quotaStatus === 'available'
               ? 'Quota Available'
-              : apiHealth?.quotaStatus === 'exhausted'
-                ? 'Quota Exhausted (Use ZIP Fallback)'
-                : apiHealth?.quotaStatus === 'billing_required'
-                  ? 'Billing Required (Paid Key)'
-                  : apiHealth?.quotaStatus === 'invalid_key'
-                    ? 'Invalid / Missing API Key'
-                    : apiHealth?.quotaStatus === 'unsupported_model'
-                      ? 'Unsupported Model Selected'
-                      : 'Unverified (Check Settings)'}
+              : apiHealth?.quotaStatus === 'unconfigured'
+                ? 'Vision Ready · Image Gen Off'
+                : apiHealth?.quotaStatus === 'exhausted'
+                  ? 'Quota Exhausted (Use ZIP Fallback)'
+                  : apiHealth?.quotaStatus === 'billing_required'
+                    ? 'Billing Required (Paid Key)'
+                    : apiHealth?.quotaStatus === 'invalid_key'
+                      ? 'Invalid / Missing API Key'
+                      : apiHealth?.quotaStatus === 'unsupported_model'
+                        ? 'Unsupported Model Selected'
+                        : 'Unverified (Check Settings)'}
           </span>
         </div>
 
@@ -1451,6 +1540,26 @@ export function GeneratePromptPage({
         </div>
       </section>
 
+      {successMsg && !errorMsg && (
+        <div
+          role="status"
+          className="rounded-lg bg-success/15 border border-success/40 px-4 py-3 flex items-center justify-between gap-3 text-success text-[14px]"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-black/15 transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {errorMsg && (
         <div
           role="alert"
@@ -1464,7 +1573,9 @@ export function GeneratePromptPage({
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {(errorCode === 'API_AUTH_FAILED' ||
                 errorCode === 'INVALID_API_KEY' ||
+                errorCode === 'API_KEY_MISSING' ||
                 errorCode === 'API_KEY_UNSET' ||
+                errorCode === 'MODEL_UNAVAILABLE' ||
                 errorCode === 'UNSUPPORTED_IMAGE_MODEL' ||
                 errorCode === 'BILLING_REQUIRED') && (
                 <button
@@ -1861,6 +1972,46 @@ export function GeneratePromptPage({
               )}
             </div>
           )}
+
+          {/* URL to Prompt Importer */}
+          <div className="flex flex-col gap-2 pt-2 border-t border-outline-variant">
+            <label htmlFor="image-url-input" className="font-mono text-[11px] text-outline flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <span>Or import from Image URL (URL to Prompt)</span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="image-url-input"
+                type="url"
+                value={imageUrlInput}
+                onChange={(e) => setImageUrlInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleLoadFromUrl(true);
+                  }
+                }}
+                placeholder="https://example.com/image.jpg"
+                className="flex-1 min-w-0 rounded bg-surface-container-lowest border border-outline-variant px-3 py-2 text-[13px] text-on-surface placeholder:text-outline focus:border-primary focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={!imageUrlInput.trim() || isFetchingUrl || isPreparingImage || isAnalyzing}
+                onClick={() => void handleLoadFromUrl(false)}
+                className="px-3 py-2 rounded bg-surface-container-high border border-outline-variant text-[12px] font-semibold text-on-surface hover:border-primary disabled:opacity-50 transition-colors whitespace-nowrap"
+              >
+                {isFetchingUrl ? 'Loading...' : 'Load'}
+              </button>
+              <button
+                type="button"
+                disabled={!imageUrlInput.trim() || isFetchingUrl || isPreparingImage || isAnalyzing}
+                onClick={() => void handleLoadFromUrl(true)}
+                className="px-3 py-2 rounded bg-primary-container text-on-primary-container text-[12px] font-semibold hover:opacity-95 disabled:opacity-50 transition-opacity whitespace-nowrap"
+              >
+                URL to Prompt
+              </button>
+            </div>
+          </div>
 
           {/* Quick-Test Sample Thumbnails */}
           <div className="flex flex-col gap-2 pt-2 border-t border-outline-variant">
@@ -2351,9 +2502,39 @@ export function GeneratePromptPage({
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Copy Reconstruction Prompt</span>
+                          <span>Copy Prompt</span>
                         </>
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!editablePrompt.trim()}
+                      onClick={handleDownloadPromptTxt}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-[13px] font-semibold text-on-surface hover:border-primary disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                      <span>Download Prompt</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!loadedImage || isAnalyzing}
+                      onClick={() => void runAnalysis(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-[13px] font-semibold text-on-surface hover:border-primary disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-primary ${isAnalyzing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                      <span>Regenerate Prompt</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!loadedImage}
+                      onClick={handleClearImage}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-surface-container-high border border-outline-variant text-[13px] font-semibold text-on-surface hover:border-error disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      <X className="w-3.5 h-3.5 text-error" aria-hidden="true" />
+                      <span>Clear Image</span>
                     </button>
 
                     <button

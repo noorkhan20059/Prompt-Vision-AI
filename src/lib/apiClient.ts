@@ -15,9 +15,13 @@ import type { QuotaAvailabilityStatus } from '../types/promptvision';
 
 export interface ConnectionTestResult {
   success: boolean;
+  backendOnline?: boolean;
+  apiKeyConfigured?: boolean;
   connected: boolean;
   visionConnected?: boolean;
+  modelAvailable?: boolean;
   visionModel?: string;
+  statusLabel?: string;
   imageGenerationAvailable?: boolean;
   imageModel?: string;
   imageModelSupported?: boolean;
@@ -50,22 +54,49 @@ export class ApiClientError extends Error {
 
 const clientAnalysisCache = new Map<string, AnalyzeResponsePayload>();
 
+function buildNonJsonHttpError(status: number, contentType: string, responseText: string): ApiClientError {
+  const isHtml = /^\s*<!doctype|^\s*<html/i.test(responseText);
+  if (status === 404) {
+    return new ApiClientError(
+      'API endpoint not found (HTTP 404). Make sure the serverless /api routes are deployed.',
+      'API_ROUTE_NOT_FOUND',
+      false
+    );
+  }
+  if (status === 413) {
+    return new ApiClientError(
+      'Image payload is too large for the serverless request limit (HTTP 413). Enable auto-resize in Settings or upload a smaller image.',
+      'PAYLOAD_TOO_LARGE',
+      false
+    );
+  }
+  if (status === 504) {
+    return new ApiClientError(
+      'Server timed out waiting for Gemini Vision (HTTP 504). Try "Balanced Detail" granularity or retry.',
+      'GEMINI_TIMEOUT',
+      true
+    );
+  }
+  return new ApiClientError(
+    isHtml
+      ? `Server returned an HTML error page (HTTP ${status}) instead of JSON.`
+      : `Unexpected API response (${contentType || 'unknown'}, HTTP ${status}). Expected JSON.`,
+    `HTTP_${status}`,
+    status >= 500
+  );
+}
+
 async function parseJsonResponse<T>(response: Response): Promise<T> {
-  const contentType = response.headers.get('content-type') || '';
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
   if (!contentType.includes('application/json')) {
     const responseText = await response.text();
-    const isHtml = /^\s*<!doctype|^\s*<html/i.test(responseText);
     console.error('[PromptVision API] Unexpected non-JSON response:', {
       url: response.url,
       status: response.status,
       contentType,
       preview: responseText.slice(0, 200),
     });
-    throw new ApiClientError(
-      isHtml
-        ? `Server returned an HTML error page (HTTP ${response.status}) instead of JSON.`
-        : `Invalid API response (HTTP ${response.status}). Expected JSON.`
-    );
+    throw buildNonJsonHttpError(response.status, contentType, responseText);
   }
   return (await response.json()) as T;
 }
@@ -73,16 +104,28 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
 export async function fetchApiHealth(params?: {
   visionModel?: string;
   imageModel?: string;
+  refresh?: boolean;
 }): Promise<ApiHealthStatus> {
   const qs = new URLSearchParams();
-  if (params?.visionModel) qs.set('visionModel', params.visionModel);
-  if (params?.imageModel) qs.set('imageModel', params.imageModel);
-  const query = qs.toString();
-  const response = await fetch(`/api/health${query ? `?${query}` : ''}`);
-  if (!response.ok) {
-    throw new ApiClientError(`Health check failed (HTTP ${response.status}).`);
+  if (params?.visionModel && params.visionModel !== 'auto') {
+    qs.set('visionModel', params.visionModel);
   }
-  return parseJsonResponse<ApiHealthStatus>(response);
+  if (params?.imageModel && params.imageModel !== 'none') {
+    qs.set('imageModel', params.imageModel);
+  }
+  if (params?.refresh) {
+    qs.set('refresh', '1');
+  }
+  const query = qs.toString();
+  const response = await fetch(`/api/vision-status${query ? `?${query}` : ''}`);
+  const data = await parseJsonResponse<ApiHealthStatus>(response);
+  if (!response.ok) {
+    throw new ApiClientError(
+      data.statusMessage || `Health check failed (HTTP ${response.status}).`,
+      `HTTP_${response.status}`
+    );
+  }
+  return data;
 }
 
 export async function testGeminiConnection(params?: {
@@ -90,12 +133,83 @@ export async function testGeminiConnection(params?: {
   imageModel?: string;
   probeImageModel?: boolean;
 }): Promise<ConnectionTestResult> {
-  const response = await fetch('/api/test-connection', {
+  const body = {
+    ...(params?.visionModel && params.visionModel !== 'auto' ? { visionModel: params.visionModel } : {}),
+    ...(params?.imageModel ? { imageModel: params.imageModel } : {}),
+    ...(typeof params?.probeImageModel === 'boolean' ? { probeImageModel: params.probeImageModel } : {}),
+  };
+  const response = await fetch('/api/vision-status', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params ?? {}),
+    body: JSON.stringify(body),
   });
   return parseJsonResponse<ConnectionTestResult>(response);
+}
+
+export interface FetchedUrlImagePayload {
+  base64: string;
+  mimeType: string;
+  sizeBytes: number;
+  sourceUrl: string;
+  fileName: string;
+}
+
+export async function fetchImageFromUrlRequest(url: string): Promise<FetchedUrlImagePayload> {
+  const response = await fetch('/api/fetch-image-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+
+  const data = await parseJsonResponse<{
+    success: boolean;
+    data?: FetchedUrlImagePayload;
+    error?: { code?: string; message?: string; retryable?: boolean };
+  }>(response);
+
+  if (!response.ok || !data.success || !data.data) {
+    throw new ApiClientError(
+      data.error?.message || `Failed to load image from URL (HTTP ${response.status}).`,
+      data.error?.code,
+      data.error?.retryable
+    );
+  }
+
+  return data.data;
+}
+
+export async function analyzeImageUrlRequest(payload: {
+  imageUrl: string;
+  targetModel?: TargetModel;
+  granularity?: AnalysisGranularity;
+  reconstructionMode?: 'reference' | 'precision';
+  visionModel?: string;
+}): Promise<{ result: PromptAnalysisResult; image: FetchedUrlImagePayload }> {
+  const response = await fetch('/api/analyze-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...payload,
+      visionModel: payload.visionModel && payload.visionModel !== 'auto' ? payload.visionModel : undefined,
+    }),
+  });
+
+  const data = await parseJsonResponse<{
+    success: boolean;
+    data?: PromptAnalysisResult;
+    image?: FetchedUrlImagePayload;
+    error?: { code?: string; message?: string; retryable?: boolean };
+  }>(response);
+
+  if (!response.ok || !data.success || !data.data || !data.image) {
+    throw new ApiClientError(
+      data.error?.message || `URL analysis failed (HTTP ${response.status}).`,
+      data.error?.code,
+      data.error?.retryable
+    );
+  }
+
+  return { result: data.data, image: data.image };
 }
 
 export async function analyzeImageRequest(
@@ -143,14 +257,18 @@ export async function analyzeImageRequest(
   }
 
   try {
+    const requestBody = JSON.stringify({
+      ...payload,
+      visionModel: payload.visionModel && payload.visionModel !== 'auto' ? payload.visionModel : undefined,
+    });
     const response = await fetch('/api/analyze-stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: requestBody,
       signal: timeoutController.signal,
     });
 
-    const contentType = response.headers.get('content-type') || '';
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
 
     if (contentType.includes('application/json')) {
       const data = await parseJsonResponse<{
@@ -175,12 +293,7 @@ export async function analyzeImageRequest(
 
     if (!contentType.includes('application/x-ndjson') || !response.body) {
       const preview = await response.text();
-      const isHtml = /^\s*<!doctype|^\s*<html/i.test(preview);
-      throw new Error(
-        isHtml
-          ? `Server returned an HTML error page (HTTP ${response.status}).`
-          : `Unexpected response format (${contentType || 'unknown'}, HTTP ${response.status}).`
-      );
+      throw buildNonJsonHttpError(response.status, contentType, preview);
     }
 
     if (!response.ok) {

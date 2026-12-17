@@ -259,16 +259,10 @@ export function stripRedundantIntroFromPrompt(input: string): string {
   if (!input) return '';
   let text = input.trim();
 
-  // Strip the redundant introductory blueprint paragraph or mode preamble before section 1
+  // Strip only legacy extra filler sentences while preserving the required Reference-Locked opening directive
   text = text.replace(
-    /^(?:Reconstruct the supplied reference image[\s\S]*?|Descriptive precision text reconstruction[\s\S]*?)(?=\b1\.\s*DIMENSIONS\s*&\s*ASPECT\s*RATIO\b)/i,
-    ''
-  );
-
-  // Strip standalone exact occurrences of the legacy intro directive if section 1 heading wasn't present
-  text = text.replace(
-    /^Reconstruct the supplied reference image as faithfully as possible\.[\s\S]*?Use the attached reference image as the primary visual conditioning source\.\s*/i,
-    ''
+    /\s*Do not redesign, rearrange, replace, add, or remove elements\.\s*Use the attached reference image as the primary visual conditioning source\.\s*/gi,
+    '\n\n'
   );
   text = text.replace(
     /^Descriptive precision text reconstruction for [^\n]+\n*/i,

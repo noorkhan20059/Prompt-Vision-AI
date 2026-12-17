@@ -11,7 +11,8 @@ import type {
   VisionModelId,
 } from '../types/promptvision';
 
-const SETTINGS_KEY = 'promptvision.settings.v1';
+const SETTINGS_KEY = 'promptvision.settings.v2';
+const LEGACY_SETTINGS_KEY = 'promptvision.settings.v1';
 const METADATA_CACHE_KEY = 'promptvision.history_meta.v1';
 const DB_NAME = 'promptvision_db';
 const DB_VERSION = 1;
@@ -34,18 +35,46 @@ export const GRANULARITY_OPTIONS: AnalysisGranularity[] = [
 
 export const VISION_MODELS: Array<{ id: VisionModelId; label: string; notes: string }> = [
   {
+    id: 'auto',
+    label: 'Server Default (GEMINI_MODEL Env Var)',
+    notes: 'Uses the server-configured GEMINI_MODEL (defaults to gemini-3.5-flash-lite with automatic vision fallback). Recommended for Vercel deployments.',
+  },
+  {
     id: 'gemini-3.5-flash-lite',
     label: 'Gemini 3.5 Flash Lite (Vision Analysis)',
     notes: 'Fast multimodal vision & structured OCR/JSON extraction (analysis only; does not generate images).',
   },
   {
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash (Vision Analysis)',
+    notes: 'Balanced speed and reasoning multimodal vision model (analysis only; does not generate images).',
+  },
+  {
     id: 'gemini-4-hydrogen',
     label: 'Gemini 4 Hydrogen (Vision Analysis)',
-    notes: 'Multimodal vision fallback & reasoning model (analysis only; does not generate images).',
+    notes: 'Frontier multimodal vision & reasoning model (analysis only; does not generate images).',
   },
 ];
 
 export const IMAGE_GEN_MODELS: ImageModelCapability[] = [
+  {
+    id: 'none',
+    label: 'Offline / External Workflow Only (Mode A & C)',
+    supportsImageGeneration: false,
+    supportsImageToImage: false,
+    supportsMaskEditing: false,
+    requiresPaidKey: false,
+    notes: 'Uses PromptVision for Vision Analysis + downloadable Prompt & Reference packages without requiring a paid image-generation model.',
+  },
+  {
+    id: 'gemini-nano-banana-2.1',
+    label: 'Gemini Nano Banana 2.1 (Paid Key)',
+    supportsImageGeneration: true,
+    supportsImageToImage: true,
+    supportsMaskEditing: true,
+    requiresPaidKey: true,
+    notes: 'Native image generation & reference-conditioned editing model. Requires a billing-enabled Gemini API key.',
+  },
   {
     id: 'gemini-3.1-flash-lite-image',
     label: 'Gemini 3.1 Flash Lite Image (Paid Key)',
@@ -82,28 +111,12 @@ export const IMAGE_GEN_MODELS: ImageModelCapability[] = [
     requiresPaidKey: false,
     notes: 'Vision analysis model only. Cannot generate or edit images; Mode B generation is disabled when selected.',
   },
-  {
-    id: 'none',
-    label: 'External Platform Only (Disable In-App Image Gen)',
-    supportsImageGeneration: false,
-    supportsImageToImage: false,
-    supportsMaskEditing: false,
-    requiresPaidKey: false,
-    notes: 'Uses PromptVision purely for vision analysis + downloadable Prompt & Reference packages.',
-  },
 ];
 
 export function getImageModelCapability(modelId?: string | null): ImageModelCapability {
   return (
-    IMAGE_GEN_MODELS.find((m) => m.id === modelId) || {
-      id: 'gemini-3.1-flash-lite-image',
-      label: String(modelId || 'Unsupported Model'),
-      supportsImageGeneration: false,
-      supportsImageToImage: false,
-      supportsMaskEditing: false,
-      requiresPaidKey: true,
-      notes: 'Selected model does not support image-to-image reconstruction.',
-    }
+    IMAGE_GEN_MODELS.find((m) => m.id === modelId) ||
+    IMAGE_GEN_MODELS.find((m) => m.id === 'none')!
   );
 }
 
@@ -126,8 +139,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   analysisGranularity: 'Maximum Micro-Detail (7-Layer)',
   autoResizeUploads: true,
   defaultReconstructionMode: 'reference',
-  visionModel: 'gemini-3.5-flash-lite',
-  imageGenModel: 'gemini-3.1-flash-lite-image',
+  visionModel: 'auto',
+  imageGenModel: 'none',
 };
 
 export function createDefaultStudioSession(settings: AppSettings): StudioSessionState {
@@ -148,10 +161,11 @@ export function createDefaultStudioSession(settings: AppSettings): StudioSession
 
 export function loadSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(LEGACY_SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
+    const isLegacy = !localStorage.getItem(SETTINGS_KEY);
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return {
+    const migrated: AppSettings = {
       defaultTargetModel: TARGET_MODELS.includes(parsed.defaultTargetModel as TargetModel)
         ? (parsed.defaultTargetModel as TargetModel)
         : DEFAULT_SETTINGS.defaultTargetModel,
@@ -169,13 +183,21 @@ export function loadSettings(): AppSettings {
       )
         ? (parsed.defaultReconstructionMode as ReconstructionMode)
         : DEFAULT_SETTINGS.defaultReconstructionMode,
-      visionModel: VISION_MODELS.some((m) => m.id === parsed.visionModel)
-        ? (parsed.visionModel as VisionModelId)
-        : DEFAULT_SETTINGS.visionModel,
-      imageGenModel: IMAGE_GEN_MODELS.some((m) => m.id === parsed.imageGenModel)
-        ? (parsed.imageGenModel as ImageGenModelId)
-        : DEFAULT_SETTINGS.imageGenModel,
+      visionModel: isLegacy
+        ? DEFAULT_SETTINGS.visionModel
+        : VISION_MODELS.some((m) => m.id === parsed.visionModel)
+          ? (parsed.visionModel as VisionModelId)
+          : DEFAULT_SETTINGS.visionModel,
+      imageGenModel: isLegacy
+        ? DEFAULT_SETTINGS.imageGenModel
+        : IMAGE_GEN_MODELS.some((m) => m.id === parsed.imageGenModel)
+          ? (parsed.imageGenModel as ImageGenModelId)
+          : DEFAULT_SETTINGS.imageGenModel,
     };
+    if (isLegacy) {
+      saveSettings(migrated);
+    }
+    return migrated;
   } catch {
     return DEFAULT_SETTINGS;
   }

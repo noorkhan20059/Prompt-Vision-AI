@@ -29,16 +29,16 @@ export function Header({ currentPage, onNavigate, apiHealth }: HeaderProps) {
 
   const imageStatusLabel =
     !apiHealth || !apiHealth.ok
-      ? 'Image Gen: Offline'
-      : !apiHealth.geminiConfigured || apiHealth.quotaStatus === 'invalid_key'
-        ? 'Image Gen: Key Invalid'
-        : !apiHealth.imageModelSupported || apiHealth.quotaStatus === 'unsupported_model'
-          ? 'Image Gen: Unsupported'
-          : apiHealth.quotaStatus === 'exhausted' || apiHealth.quotaStatus === 'billing_required'
-            ? 'Image Gen: Quota/Billing'
-            : apiHealth.imageGenerationAvailable
-              ? 'Image Gen: Ready'
-              : 'Image Gen: Unverified';
+      ? 'Image Generation Offline'
+      : apiHealth.imageGenerationAvailable
+        ? 'Image Generation Available'
+        : apiHealth.quotaStatus === 'exhausted' || apiHealth.quotaStatus === 'billing_required'
+          ? 'Image Gen: Quota/Billing'
+          : apiHealth.quotaStatus === 'invalid_key'
+            ? 'Image Gen: Key Invalid'
+            : apiHealth.quotaStatus === 'unsupported_model' && apiHealth.imageModel !== 'none'
+              ? 'Image Gen: Unsupported'
+              : 'Image Generation Offline';
 
   const imageStatusClass =
     apiHealth?.imageGenerationAvailable
@@ -46,7 +46,7 @@ export function Header({ currentPage, onNavigate, apiHealth }: HeaderProps) {
       : apiHealth?.quotaStatus === 'exhausted' ||
           apiHealth?.quotaStatus === 'billing_required' ||
           apiHealth?.quotaStatus === 'invalid_key' ||
-          apiHealth?.quotaStatus === 'unsupported_model'
+          (apiHealth?.quotaStatus === 'unsupported_model' && apiHealth?.imageModel !== 'none')
         ? 'border-warning/40 text-warning'
         : 'border-outline-variant text-on-surface-variant';
 
@@ -108,22 +108,25 @@ export function Header({ currentPage, onNavigate, apiHealth }: HeaderProps) {
               {visionOk ? (
                 <span
                   role="status"
+                  title={`Vision Online (${apiHealth?.visionModel})`}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-high border border-success/40 text-success font-mono text-[11px] leading-[16px] whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Vision Connected</span>
+                  <span>Vision Online</span>
                 </span>
               ) : isMissingKey ? (
                 <span
                   role="status"
+                  title={apiHealth?.visionError || 'GEMINI_API_KEY missing on server'}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-high border border-warning/40 text-warning font-mono text-[11px] leading-[16px] whitespace-nowrap"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>API Key Unset</span>
+                  <span>Vision Offline · Key Missing</span>
                 </span>
               ) : (
                 <span
                   role="status"
+                  title={apiHealth?.visionError || apiHealth?.statusMessage || 'Vision service offline'}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-high border border-error/40 text-error font-mono text-[11px] leading-[16px] whitespace-nowrap"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

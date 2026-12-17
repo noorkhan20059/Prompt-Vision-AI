@@ -104,19 +104,25 @@ export default function App() {
       } catch {
         const offline: ApiHealthStatus = {
           ok: false,
+          backendOnline: false,
+          apiKeyConfigured: false,
           geminiConfigured: false,
           visionConnected: false,
+          modelAvailable: false,
           visionModel: activeSettings.visionModel,
+          visionError: 'Unable to reach PromptVision API server.',
+          statusLabel: 'Backend Offline',
+          imageGenerationConfigured: false,
           imageGenerationAvailable: false,
           imageModel: activeSettings.imageGenModel,
           imageModelSupported: false,
           imageModelSupportsMask: false,
-          imageModelRequiresPaidKey: true,
+          imageModelRequiresPaidKey: false,
           quotaStatus: 'unknown',
-          statusMessage: 'Unable to reach PromptVision server.',
+          statusMessage: 'Unable to reach PromptVision API server.',
           model: activeSettings.visionModel,
           maxPayloadMb: 20,
-          timeoutSeconds: 90,
+          timeoutSeconds: 60,
           retryPolicy: '2x exponential backoff',
         };
         setApiHealth(offline);

@@ -368,9 +368,14 @@ export interface StructuredVisualSpec {
   uncertainties: string[];
 }
 
-export type VisionModelId = 'gemini-3.5-flash-lite' | 'gemini-4-hydrogen';
+export type VisionModelId =
+  | 'auto'
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-3.8-flash'
+  | 'gemini-4-hydrogen';
 
 export type ImageGenModelId =
+  | 'gemini-nano-banana-2.1'
   | 'gemini-3.1-flash-lite-image'
   | 'gemini-nano-banana-3'
   | 'gemini-3-pro-image'
@@ -389,10 +394,12 @@ export interface ImageModelCapability {
 
 export type QuotaAvailabilityStatus =
   | 'available'
+  | 'verified'
   | 'exhausted'
   | 'billing_required'
   | 'invalid_key'
   | 'unsupported_model'
+  | 'unconfigured'
   | 'unknown';
 
 export interface AppSettings {
@@ -479,9 +486,15 @@ export interface StudioSessionState {
 
 export interface ApiHealthStatus {
   ok: boolean;
+  backendOnline?: boolean;
+  apiKeyConfigured?: boolean;
   geminiConfigured: boolean;
   visionConnected: boolean;
+  modelAvailable?: boolean;
   visionModel: string;
+  visionError?: string | null;
+  statusLabel?: string;
+  imageGenerationConfigured?: boolean;
   imageGenerationAvailable: boolean;
   imageModel: string;
   imageModelSupported: boolean;

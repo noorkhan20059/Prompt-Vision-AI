@@ -74,18 +74,21 @@ export function SettingsPage({
       const res = await testGeminiConnection({
         visionModel: settings.visionModel,
         imageModel: settings.imageGenModel,
-        probeImageModel: true,
+        probeImageModel: selectedImageCap.id !== 'none',
       });
       if (onRefreshHealth) {
         await onRefreshHealth();
       }
       if (res.success && res.visionConnected) {
-        const imgSummary = res.imageGenerationAvailable
-          ? `Image Gen ready on ${res.imageModel}`
-          : `Image Gen unavailable (${res.quotaStatus || 'restricted'}): ${res.statusMessage || 'Quota/billing check failed'}`;
+        const imgSummary =
+          selectedImageCap.id === 'none'
+            ? 'Image Gen disabled (Vision-only mode)'
+            : res.imageGenerationAvailable
+              ? `Image Gen ready on ${res.imageModel}`
+              : `Image Gen unavailable (${res.quotaStatus || 'restricted'}): ${res.statusMessage || 'Quota/billing check failed'}`;
         setConnStatus({
-          ok: Boolean(res.imageGenerationAvailable),
-          message: `Vision connected (${res.visionModel ?? settings.visionModel} · ${res.latencyMs ?? 0} ms). ${imgSummary}`,
+          ok: true,
+          message: `Gemini Connected (${res.visionModel ?? settings.visionModel} · ${res.latencyMs ?? 0} ms). ${imgSummary}`,
         });
       } else {
         setConnStatus({
@@ -340,9 +343,25 @@ export function SettingsPage({
           </span>
         </header>
 
-        <div className="rounded bg-surface-container-lowest border border-outline-variant p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded bg-surface-container-lowest border border-outline-variant p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="flex flex-col gap-1">
-            <span className="font-mono text-[11px] text-outline">1. Gemini Vision Connected</span>
+            <span className="font-mono text-[11px] text-outline">1. Gemini API Key</span>
+            <span
+              className={`font-mono text-[13px] font-semibold inline-flex items-center gap-1.5 ${
+                apiHealth?.geminiConfigured ? 'text-success' : 'text-warning'
+              }`}
+            >
+              {apiHealth?.geminiConfigured ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{apiHealth?.geminiConfigured ? 'Configured' : 'Missing'}</span>
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="font-mono text-[11px] text-outline">2. Gemini Vision</span>
             <span
               className={`font-mono text-[13px] font-semibold inline-flex items-center gap-1.5 ${
                 apiHealth?.visionConnected ? 'text-success' : 'text-warning'
@@ -356,57 +375,76 @@ export function SettingsPage({
               <span>
                 {apiHealth?.visionConnected
                   ? `Connected (${apiHealth.visionModel})`
-                  : 'Disconnected / Unconfigured'}
+                  : 'Offline'}
               </span>
             </span>
           </div>
 
           <div className="flex flex-col gap-1">
-            <span className="font-mono text-[11px] text-outline">2. Image Generation Available</span>
+            <span className="font-mono text-[11px] text-outline">3. Model Availability</span>
             <span
               className={`font-mono text-[13px] font-semibold inline-flex items-center gap-1.5 ${
-                apiHealth?.imageGenerationAvailable ? 'text-success' : 'text-warning'
+                apiHealth?.modelAvailable ? 'text-success' : 'text-warning'
               }`}
             >
-              {apiHealth?.imageGenerationAvailable ? (
+              {apiHealth?.modelAvailable ? (
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               ) : (
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>
-                {!selectedImageCap.supportsImageToImage
-                  ? `Disabled (${selectedImageCap.id})`
-                  : apiHealth?.imageGenerationAvailable
-                    ? `Available (${apiHealth.imageModel})`
-                    : `Restricted / Unverified (${selectedImageCap.id})`}
-              </span>
+              <span>{apiHealth?.modelAvailable ? 'Available' : 'Unavailable'}</span>
             </span>
           </div>
 
           <div className="flex flex-col gap-1">
-            <span className="font-mono text-[11px] text-outline">3. API Quota Status</span>
+            <span className="font-mono text-[11px] text-outline">4. API Quota</span>
             <span
               className={`font-mono text-[13px] font-semibold tabular-nums ${
-                apiHealth?.quotaStatus === 'available'
+                apiHealth?.quotaStatus === 'available' ||
+                (apiHealth?.visionConnected && apiHealth?.quotaStatus === 'unconfigured')
                   ? 'text-success'
-                  : apiHealth?.quotaStatus === 'unknown'
+                  : apiHealth?.quotaStatus === 'unknown' || apiHealth?.quotaStatus === 'unconfigured'
                     ? 'text-on-surface'
                     : 'text-warning'
               }`}
             >
-              {apiHealth?.quotaStatus === 'available'
-                ? 'Available'
-                : apiHealth?.quotaStatus === 'billing_required'
-                  ? 'Billing Required'
-                  : apiHealth?.quotaStatus === 'exhausted'
-                    ? 'Quota Exhausted (Free Tier)'
-                    : apiHealth?.quotaStatus === 'invalid_key'
-                      ? 'Invalid / Missing API Key'
-                      : apiHealth?.quotaStatus === 'unsupported_model'
-                        ? 'Model Does Not Support Image Gen'
-                        : 'Pending Live Probe'}
+              {apiHealth?.quotaStatus === 'available' ||
+              (apiHealth?.visionConnected && apiHealth?.quotaStatus === 'unconfigured')
+                ? 'Verified'
+                : apiHealth?.quotaStatus === 'exhausted' || apiHealth?.quotaStatus === 'billing_required'
+                  ? 'Exceeded'
+                  : 'Unknown'}
             </span>
           </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="font-mono text-[11px] text-outline">5. Backend</span>
+            <span
+              className={`font-mono text-[13px] font-semibold inline-flex items-center gap-1.5 ${
+                apiHealth?.ok ? 'text-success' : 'text-error'
+              }`}
+            >
+              {apiHealth?.ok ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{apiHealth?.ok ? 'Online' : 'Offline'}</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded bg-surface-container-lowest/70 border border-outline-variant px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] font-mono">
+          <span className="text-outline">
+            In-App Image Generation ({selectedImageCap.id}):
+          </span>
+          <span className={apiHealth?.imageGenerationAvailable ? 'text-success' : 'text-on-surface-variant'}>
+            {selectedImageCap.id === 'none' && !apiHealth?.imageGenerationConfigured
+              ? 'Image Generation Offline (Mode A & C active)'
+              : apiHealth?.imageGenerationAvailable
+                ? `Image Generation Available (${apiHealth.imageModel})`
+                : `Image Generation Offline (${apiHealth?.quotaStatus || 'unverified'})`}
+          </span>
         </div>
 
         {apiHealth?.statusMessage && (
@@ -418,7 +456,7 @@ export function SettingsPage({
         <div className="rounded bg-surface-container-lowest border border-outline-variant p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="flex flex-col gap-1">
             <span className="font-mono text-[11px] text-outline">Endpoints</span>
-            <span className="font-mono text-[13px] text-on-surface">/api/analyze · /api/reconstruct</span>
+            <span className="font-mono text-[13px] text-on-surface">/api/analyze · /api/analyze-url · /api/vision-status</span>
           </div>
           <div className="flex flex-col gap-1">
             <span className="font-mono text-[11px] text-outline">Max Payload</span>
@@ -455,12 +493,12 @@ export function SettingsPage({
             {testingConn ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Testing Vision &amp; Quota...</span>
+                <span>Verifying Connection...</span>
               </>
             ) : (
               <>
                 <Activity className="w-4 h-4 text-primary" aria-hidden="true" />
-                <span>Verify Vision &amp; Image Quota</span>
+                <span>Verify Gemini Connection</span>
               </>
             )}
           </button>
